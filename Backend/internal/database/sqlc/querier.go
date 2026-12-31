@@ -6,12 +6,19 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 )
 
 type Querier interface {
+	CreateCategory(ctx context.Context, arg CreateCategoryParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
+	DeleteCategory(ctx context.Context, id string) (sql.Result, error)
+	GetAllCategories(ctx context.Context, limit int32) ([]Category, error)
+	GetCategoryByID(ctx context.Context, id string) (Category, error)
+	GetCategoryByName(ctx context.Context, name string) (Category, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id string) (User, error)
+	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (sql.Result, error)
 }
 
 var _ Querier = (*Queries)(nil)
