@@ -322,3 +322,60 @@ func TestCategoryRepository_UpdateCategory(t *testing.T) {
 		}
 	})
 }
+
+func TestCategoryRepository_DeleteCategory(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		q := &fakeQuerier{
+			deleteCategoryFn: func(ctx context.Context, id string) (sql.Result, error) {
+				if id != "cat-1" {
+					t.Fatalf("unexpected id: %s", id)
+				}
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.DeleteCategory(t.Context(), "cat-1"); err != nil {
+			t.Fatalf("DeleteCategory() unexpected error = %v", err)
+		}
+	})
+
+	t.Run("zero rows affected returns ErrCategoryNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			deleteCategoryFn: func(ctx context.Context, id string) (sql.Result, error) {
+				return fakeResult{rowsAffected: 0}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.DeleteCategory(t.Context(), "missing"); !errors.Is(err, ErrCategoryNotFound) {
+			t.Fatalf("DeleteCategory() error = %v, want %v", err, ErrCategoryNotFound)
+		}
+	})
+
+	t.Run("rows affected error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			deleteCategoryFn: func(ctx context.Context, id string) (sql.Result, error) {
+				return fakeResult{err: errTestDB}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.DeleteCategory(t.Context(), "cat-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("DeleteCategory() error = %v, want %v", err, errTestDB)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			deleteCategoryFn: func(ctx context.Context, id string) (sql.Result, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.DeleteCategory(t.Context(), "cat-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("DeleteCategory() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
