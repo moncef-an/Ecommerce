@@ -203,3 +203,58 @@ func TestCategoryRepository_GetCategoryByID(t *testing.T) {
 		}
 	})
 }
+
+func TestCategoryRepository_GetCategoryByName(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+
+	t.Run("success", func(t *testing.T) {
+		q := &fakeQuerier{
+			getCategoryByNameFn: func(ctx context.Context, name string) (sqlc.Category, error) {
+				if name != "Laptops" {
+					t.Fatalf("unexpected name: %s", name)
+				}
+				return sqlc.Category{
+					ID:        "cat-1",
+					Name:      "Laptops",
+					CreatedAt: sql.NullTime{Time: now, Valid: true},
+					UpdatedAt: sql.NullTime{Time: now, Valid: true},
+				}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		got, err := repo.GetCategoryByName(t.Context(), "Laptops")
+		if err != nil {
+			t.Fatalf("GetCategoryByName() unexpected error = %v", err)
+		}
+		if got.ID != "cat-1" || got.Name != "Laptops" || !got.CreatedAt.Equal(now) {
+			t.Fatalf("GetCategoryByName() unexpected value: %+v", got)
+		}
+	})
+
+	t.Run("not found returns ErrCategoryNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			getCategoryByNameFn: func(ctx context.Context, name string) (sqlc.Category, error) {
+				return sqlc.Category{}, sql.ErrNoRows
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if _, err := repo.GetCategoryByName(t.Context(), "Unknown"); !errors.Is(err, ErrCategoryNotFound) {
+			t.Fatalf("GetCategoryByName() error = %v, want %v", err, ErrCategoryNotFound)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			getCategoryByNameFn: func(ctx context.Context, name string) (sqlc.Category, error) {
+				return sqlc.Category{}, errTestDB
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if _, err := repo.GetCategoryByName(t.Context(), "Laptops"); !errors.Is(err, errTestDB) {
+			t.Fatalf("GetCategoryByName() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
