@@ -258,3 +258,67 @@ func TestCategoryRepository_GetCategoryByName(t *testing.T) {
 		}
 	})
 }
+
+func TestCategoryRepository_UpdateCategory(t *testing.T) {
+	input := &models.Category{
+		ID:   "cat-1",
+		Name: "Gaming Laptops",
+	}
+
+	t.Run("success", func(t *testing.T) {
+		var got sqlc.UpdateCategoryParams
+		q := &fakeQuerier{
+			updateCategoryFn: func(ctx context.Context, arg sqlc.UpdateCategoryParams) (sql.Result, error) {
+				got = arg
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.UpdateCategory(t.Context(), input); err != nil {
+			t.Fatalf("UpdateCategory() unexpected error = %v", err)
+		}
+		if got.ID != input.ID || got.Name != input.Name {
+			t.Fatalf("UpdateCategory() params mismatch: got %+v", got)
+		}
+	})
+
+	t.Run("zero rows affected returns ErrCategoryNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateCategoryFn: func(ctx context.Context, arg sqlc.UpdateCategoryParams) (sql.Result, error) {
+				return fakeResult{rowsAffected: 0}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.UpdateCategory(t.Context(), input); !errors.Is(err, ErrCategoryNotFound) {
+			t.Fatalf("UpdateCategory() error = %v, want %v", err, ErrCategoryNotFound)
+		}
+	})
+
+	t.Run("rows affected error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateCategoryFn: func(ctx context.Context, arg sqlc.UpdateCategoryParams) (sql.Result, error) {
+				return fakeResult{err: errTestDB}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.UpdateCategory(t.Context(), input); !errors.Is(err, errTestDB) {
+			t.Fatalf("UpdateCategory() error = %v, want %v", err, errTestDB)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateCategoryFn: func(ctx context.Context, arg sqlc.UpdateCategoryParams) (sql.Result, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if err := repo.UpdateCategory(t.Context(), input); !errors.Is(err, errTestDB) {
+			t.Fatalf("UpdateCategory() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
