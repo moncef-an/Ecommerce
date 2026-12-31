@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/moncef-an/ecom/internal/database/sqlc"
 	"github.com/moncef-an/ecom/internal/models"
@@ -88,6 +89,62 @@ func TestCategoryRepository_CreateCategory(t *testing.T) {
 		repo := NewCategoryRepository(q)
 		if err := repo.CreateCategory(t.Context(), input); !errors.Is(err, errTestDB) {
 			t.Fatalf("CreateCategory() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
+
+func TestCategoryRepository_GetAllCategories(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+
+	t.Run("success", func(t *testing.T) {
+		q := &fakeQuerier{
+			getAllCategoriesFn: func(ctx context.Context, limit int32) ([]sqlc.Category, error) {
+				if limit != 10 {
+					t.Fatalf("unexpected limit: got %d, want 10", limit)
+				}
+				return []sqlc.Category{
+					{
+						ID:        "cat-1",
+						Name:      "Laptops",
+						CreatedAt: sql.NullTime{Time: now, Valid: true},
+						UpdatedAt: sql.NullTime{Time: now, Valid: true},
+					},
+					{
+						ID:        "cat-2",
+						Name:      "Phones",
+						CreatedAt: sql.NullTime{Time: now, Valid: true},
+						UpdatedAt: sql.NullTime{Time: now, Valid: true},
+					},
+				}, nil
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		got, err := repo.GetAllCategories(t.Context(), 10)
+		if err != nil {
+			t.Fatalf("GetAllCategories() unexpected error = %v", err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("GetAllCategories() len = %d, want 2", len(got))
+		}
+		if got[0].ID != "cat-1" || got[0].Name != "Laptops" || !got[0].CreatedAt.Equal(now) {
+			t.Fatalf("GetAllCategories()[0] unexpected value: %+v", got[0])
+		}
+		if got[1].ID != "cat-2" || got[1].Name != "Phones" {
+			t.Fatalf("GetAllCategories()[1] unexpected value: %+v", got[1])
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			getAllCategoriesFn: func(ctx context.Context, limit int32) ([]sqlc.Category, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := NewCategoryRepository(q)
+		if _, err := repo.GetAllCategories(t.Context(), 10); !errors.Is(err, errTestDB) {
+			t.Fatalf("GetAllCategories() error = %v, want %v", err, errTestDB)
 		}
 	})
 }
