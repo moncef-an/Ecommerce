@@ -13,6 +13,7 @@ import (
 )
 
 type fakeQuerier struct {
+	sqlc.Querier
 	createUserFn     func(ctx context.Context, arg sqlc.CreateUserParams) error
 	getUserByEmailFn func(ctx context.Context, email string) (sqlc.User, error)
 	getUserByIDFn    func(ctx context.Context, id string) (sqlc.User, error)

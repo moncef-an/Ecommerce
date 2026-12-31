@@ -107,8 +107,8 @@ func main() {
 	userSvc := user.NewUserService(userRepo, cache)
 	userHandler := user.NewUserHandler(userSvc)
 
-	// Categories Layer
-	categoryRepo := categories.NewCategoryRepository(db)
+	// Categories Layer (sqlc)
+	categoryRepo := categories.NewCategoryRepository(sqlQueries)
 	categorySvc := categories.NewCategoryService(categoryRepo)
 	categoryHandler := categories.NewCategoryHandler(categorySvc)
 

@@ -2,11 +2,12 @@ package categories
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
+	"github.com/moncef-an/ecom/internal/database/sqlc"
 	"github.com/moncef-an/ecom/internal/models"
-	"gorm.io/gorm"
 )
 
 var ErrCategoryNotFound = errors.New("category not found")
@@ -21,63 +22,78 @@ type CategoryRepositoryInterface interface {
 }
 
 type CategoryRepository struct {
-	db *gorm.DB
+	queries sqlc.Querier
 }
 
-func NewCategoryRepository(db *gorm.DB) CategoryRepositoryInterface {
+func NewCategoryRepository(queries sqlc.Querier) CategoryRepositoryInterface {
 	return &CategoryRepository{
-		db: db,
+		queries: queries,
 	}
 }
 
 func (r *CategoryRepository) CreateCategory(ctx context.Context, category *models.Category) error {
-	if err := r.db.WithContext(ctx).Create(category).Error; err != nil {
+	params := sqlc.CreateCategoryParams{
+		ID:   category.ID,
+		Name: category.Name,
+	}
+
+	if err := r.queries.CreateCategory(ctx, params); err != nil {
 		return fmt.Errorf("failed to create category: %w", err)
 	}
 	return nil
 }
 
 func (r *CategoryRepository) GetAllCategories(ctx context.Context, limit int) ([]models.Category, error) {
-	var categories []models.Category
-	if err := r.db.WithContext(ctx).Limit(limit).Find(&categories).Error; err != nil {
+	rows, err := r.queries.GetAllCategories(ctx, int32(limit))
+	if err != nil {
 		return nil, fmt.Errorf("failed to fetch categories: %w", err)
+	}
+
+	categories := make([]models.Category, 0, len(rows))
+	for _, row := range rows {
+		categories = append(categories, *toCategoryModel(row))
 	}
 	return categories, nil
 }
 
 func (r *CategoryRepository) GetCategoryByID(ctx context.Context, id string) (*models.Category, error) {
-	var category models.Category
-	if err := r.db.WithContext(ctx).First(&category, "id = ?", id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	row, err := r.queries.GetCategoryByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrCategoryNotFound
 		}
 		return nil, fmt.Errorf("failed to get category by id: %w", err)
 	}
-	return &category, nil
+	return toCategoryModel(row), nil
 }
 
 func (r *CategoryRepository) GetCategoryByName(ctx context.Context, name string) (*models.Category, error) {
-	var category models.Category
-	if err := r.db.WithContext(ctx).Where("name = ?", name).First(&category).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	row, err := r.queries.GetCategoryByName(ctx, name)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrCategoryNotFound
 		}
 		return nil, fmt.Errorf("failed to get category by name: %w", err)
 	}
-	return &category, nil
+	return toCategoryModel(row), nil
 }
 
 func (r *CategoryRepository) UpdateCategory(ctx context.Context, category *models.Category) error {
-	result := r.db.WithContext(ctx).
-		Model(&models.Category{}).
-		Where("id = ?", category.ID).
-		Updates(category)
-
-	if result.Error != nil {
-		return fmt.Errorf("failed to update category: %w", result.Error)
+	params := sqlc.UpdateCategoryParams{
+		ID:   category.ID,
+		Name: category.Name,
 	}
 
-	if result.RowsAffected == 0 {
+	result, err := r.queries.UpdateCategory(ctx, params)
+	if err != nil {
+		return fmt.Errorf("failed to update category: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to check affected rows: %w", err)
+	}
+	if rowsAffected == 0 {
 		return ErrCategoryNotFound
 	}
 
@@ -85,12 +101,32 @@ func (r *CategoryRepository) UpdateCategory(ctx context.Context, category *model
 }
 
 func (r *CategoryRepository) DeleteCategory(ctx context.Context, id string) error {
-	result := r.db.WithContext(ctx).Delete(&models.Category{}, "id = ?", id)
-	if result.Error != nil {
-		return fmt.Errorf("failed to delete category: %w", result.Error)
+	result, err := r.queries.DeleteCategory(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete category: %w", err)
 	}
-	if result.RowsAffected == 0 {
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to check affected rows: %w", err)
+	}
+	if rowsAffected == 0 {
 		return ErrCategoryNotFound
 	}
+
 	return nil
+}
+
+func toCategoryModel(c sqlc.Category) *models.Category {
+	cat := &models.Category{
+		ID:   c.ID,
+		Name: c.Name,
+	}
+	if c.CreatedAt.Valid {
+		cat.CreatedAt = c.CreatedAt.Time
+	}
+	if c.UpdatedAt.Valid {
+		cat.UpdatedAt = c.UpdatedAt.Time
+	}
+	return cat
 }
