@@ -1,0 +1,144 @@
+package order
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+
+	"github.com/moncef-an/ecom/internal/database/sqlc"
+	"github.com/moncef-an/ecom/internal/models"
+)
+
+var errTestDB = errors.New("db error")
+
+type fakeQuerier struct {
+	sqlc.Querier
+	createOrderFn                     func(ctx context.Context, arg sqlc.CreateOrderParams) error
+	createOrderItemFn                 func(ctx context.Context, arg sqlc.CreateOrderItemParams) error
+	getUserOrdersFn                   func(ctx context.Context, userID string) ([]sqlc.Order, error)
+	getOrderByIDFn                    func(ctx context.Context, id string) (sqlc.Order, error)
+	getOrderByIDAndUserIDFn           func(ctx context.Context, arg sqlc.GetOrderByIDAndUserIDParams) (sqlc.Order, error)
+	getOrderItemsByOrderIDFn          func(ctx context.Context, orderID string) ([]sqlc.OrderItem, error)
+	getOrderItemsWithProductByOrderFn func(ctx context.Context, orderID string) ([]sqlc.GetOrderItemsWithProductByOrderIDRow, error)
+	updateOrderStatusFn               func(ctx context.Context, arg sqlc.UpdateOrderStatusParams) (sql.Result, error)
+	getCartByUserIDFn                 func(ctx context.Context, userID string) (sqlc.Cart, error)
+	getCartItemsByCartIDFn            func(ctx context.Context, cartID string) ([]sqlc.CartItem, error)
+	getProductByIDForUpdateFn         func(ctx context.Context, id string) (sqlc.Product, error)
+	incrementProductStockFn           func(ctx context.Context, arg sqlc.IncrementProductStockParams) error
+	decrementProductStockFn           func(ctx context.Context, arg sqlc.DecrementProductStockParams) (sql.Result, error)
+	clearCartItemsByCartIDFn          func(ctx context.Context, cartID string) error
+}
+
+func (f *fakeQuerier) CreateOrder(ctx context.Context, arg sqlc.CreateOrderParams) error {
+	return f.createOrderFn(ctx, arg)
+}
+
+func (f *fakeQuerier) CreateOrderItem(ctx context.Context, arg sqlc.CreateOrderItemParams) error {
+	return f.createOrderItemFn(ctx, arg)
+}
+
+func (f *fakeQuerier) GetUserOrders(ctx context.Context, userID string) ([]sqlc.Order, error) {
+	return f.getUserOrdersFn(ctx, userID)
+}
+
+func (f *fakeQuerier) GetOrderByID(ctx context.Context, id string) (sqlc.Order, error) {
+	return f.getOrderByIDFn(ctx, id)
+}
+
+func (f *fakeQuerier) GetOrderByIDAndUserID(ctx context.Context, arg sqlc.GetOrderByIDAndUserIDParams) (sqlc.Order, error) {
+	return f.getOrderByIDAndUserIDFn(ctx, arg)
+}
+
+func (f *fakeQuerier) GetOrderItemsByOrderID(ctx context.Context, orderID string) ([]sqlc.OrderItem, error) {
+	return f.getOrderItemsByOrderIDFn(ctx, orderID)
+}
+
+func (f *fakeQuerier) GetOrderItemsWithProductByOrderID(ctx context.Context, orderID string) ([]sqlc.GetOrderItemsWithProductByOrderIDRow, error) {
+	return f.getOrderItemsWithProductByOrderFn(ctx, orderID)
+}
+
+func (f *fakeQuerier) UpdateOrderStatus(ctx context.Context, arg sqlc.UpdateOrderStatusParams) (sql.Result, error) {
+	return f.updateOrderStatusFn(ctx, arg)
+}
+
+func (f *fakeQuerier) GetCartByUserID(ctx context.Context, userID string) (sqlc.Cart, error) {
+	return f.getCartByUserIDFn(ctx, userID)
+}
+
+func (f *fakeQuerier) GetCartItemsByCartID(ctx context.Context, cartID string) ([]sqlc.CartItem, error) {
+	return f.getCartItemsByCartIDFn(ctx, cartID)
+}
+
+func (f *fakeQuerier) GetProductByIDForUpdate(ctx context.Context, id string) (sqlc.Product, error) {
+	return f.getProductByIDForUpdateFn(ctx, id)
+}
+
+func (f *fakeQuerier) IncrementProductStock(ctx context.Context, arg sqlc.IncrementProductStockParams) error {
+	return f.incrementProductStockFn(ctx, arg)
+}
+
+func (f *fakeQuerier) DecrementProductStock(ctx context.Context, arg sqlc.DecrementProductStockParams) (sql.Result, error) {
+	return f.decrementProductStockFn(ctx, arg)
+}
+
+func (f *fakeQuerier) ClearCartItemsByCartID(ctx context.Context, cartID string) error {
+	return f.clearCartItemsByCartIDFn(ctx, cartID)
+}
+
+type fakeResult struct {
+	rowsAffected int64
+	err          error
+}
+
+func (r fakeResult) LastInsertId() (int64, error) { return 0, nil }
+func (r fakeResult) RowsAffected() (int64, error) { return r.rowsAffected, r.err }
+
+func newTestRepo(q *fakeQuerier) *OrderRepoStruct {
+	return &OrderRepoStruct{
+		queries: q,
+		withTx: func(ctx context.Context, fn func(q sqlc.Querier) error) error {
+			return fn(q)
+		},
+	}
+}
+
+func TestOrderRepository_CreateOrder(t *testing.T) {
+	input := &models.Order{
+		ID:         "order-1",
+		UserID:     "user-1",
+		Status:     models.OrderStatusPending,
+		TotalPrice: 199.95,
+	}
+
+	t.Run("success", func(t *testing.T) {
+		var got sqlc.CreateOrderParams
+		q := &fakeQuerier{
+			createOrderFn: func(ctx context.Context, arg sqlc.CreateOrderParams) error {
+				got = arg
+				return nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.CreateOrder(t.Context(), input); err != nil {
+			t.Fatalf("CreateOrder() unexpected error = %v", err)
+		}
+		if got.ID != "order-1" || got.Status != "PENDING" || got.TotalPrice != "199.95" {
+			t.Fatalf("CreateOrder() unexpected params: %+v", got)
+		}
+	})
+
+	t.Run("db error", func(t *testing.T) {
+		q := &fakeQuerier{
+			createOrderFn: func(ctx context.Context, arg sqlc.CreateOrderParams) error {
+				return errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.CreateOrder(t.Context(), input); !errors.Is(err, errTestDB) {
+			t.Fatalf("CreateOrder() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
