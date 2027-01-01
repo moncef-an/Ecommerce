@@ -13,11 +13,17 @@ type Querier interface {
 	CheckProductExists(ctx context.Context, id string) (string, error)
 	ClearCartItemsByCartID(ctx context.Context, cartID string) error
 	ClearCartItemsByUserID(ctx context.Context, userID string) error
+	CountProducts(ctx context.Context) (int64, error)
+	CountProductsByCategory(ctx context.Context, categoryID string) (int64, error)
 	CreateCart(ctx context.Context, arg CreateCartParams) error
 	CreateCartItem(ctx context.Context, arg CreateCartItemParams) error
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) error
+	CreateProduct(ctx context.Context, arg CreateProductParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
+	DecrementProductStock(ctx context.Context, arg DecrementProductStockParams) (sql.Result, error)
 	DeleteCategory(ctx context.Context, id string) (sql.Result, error)
+	DeleteProductAsAdmin(ctx context.Context, id string) (sql.Result, error)
+	DeleteProductAsSeller(ctx context.Context, arg DeleteProductAsSellerParams) (sql.Result, error)
 	GetAllCategories(ctx context.Context, limit int32) ([]Category, error)
 	GetCartByUserID(ctx context.Context, userID string) (Cart, error)
 	GetCartItemByCartAndProduct(ctx context.Context, arg GetCartItemByCartAndProductParams) (CartItem, error)
@@ -25,12 +31,18 @@ type Querier interface {
 	GetCartItemsWithProductByCartID(ctx context.Context, cartID string) ([]GetCartItemsWithProductByCartIDRow, error)
 	GetCategoryByID(ctx context.Context, id string) (Category, error)
 	GetCategoryByName(ctx context.Context, name string) (Category, error)
+	GetProductByID(ctx context.Context, id string) (GetProductByIDRow, error)
+	GetProductByIDForUpdate(ctx context.Context, id string) (Product, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id string) (User, error)
 	IncrementCartItemQuantity(ctx context.Context, arg IncrementCartItemQuantityParams) error
+	IncrementProductStock(ctx context.Context, arg IncrementProductStockParams) error
+	ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error)
+	ListProductsByCategory(ctx context.Context, arg ListProductsByCategoryParams) ([]ListProductsByCategoryRow, error)
 	RemoveCartItem(ctx context.Context, arg RemoveCartItemParams) (sql.Result, error)
 	UpdateCartItemQuantity(ctx context.Context, arg UpdateCartItemQuantityParams) (sql.Result, error)
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (sql.Result, error)
+	UpdateProduct(ctx context.Context, arg UpdateProductParams) (sql.Result, error)
 }
 
 var _ Querier = (*Queries)(nil)
