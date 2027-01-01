@@ -261,3 +261,47 @@ func TestOrderRepository_GetOrderByID(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderRepository_UpdateOrderStatus(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateOrderStatusFn: func(ctx context.Context, arg sqlc.UpdateOrderStatusParams) (sql.Result, error) {
+				if arg.ID != "order-1" || arg.Status != "SHIPPED" {
+					t.Fatalf("unexpected params: %+v", arg)
+				}
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.UpdateOrderStatus(t.Context(), "order-1", "SHIPPED"); err != nil {
+			t.Fatalf("UpdateOrderStatus() unexpected error = %v", err)
+		}
+	})
+
+	t.Run("zero rows affected returns ErrOrderNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateOrderStatusFn: func(ctx context.Context, arg sqlc.UpdateOrderStatusParams) (sql.Result, error) {
+				return fakeResult{rowsAffected: 0}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.UpdateOrderStatus(t.Context(), "missing", "SHIPPED"); !errors.Is(err, ErrOrderNotFound) {
+			t.Fatalf("UpdateOrderStatus() error = %v, want %v", err, ErrOrderNotFound)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateOrderStatusFn: func(ctx context.Context, arg sqlc.UpdateOrderStatusParams) (sql.Result, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.UpdateOrderStatus(t.Context(), "order-1", "SHIPPED"); !errors.Is(err, errTestDB) {
+			t.Fatalf("UpdateOrderStatus() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
