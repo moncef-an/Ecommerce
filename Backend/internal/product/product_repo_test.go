@@ -317,3 +317,73 @@ func TestProductRepository_Update(t *testing.T) {
 		}
 	})
 }
+
+func TestProductRepository_Delete(t *testing.T) {
+	t.Run("admin deletes any product", func(t *testing.T) {
+		calledAdmin := false
+		q := &fakeQuerier{
+			deleteProductAsAdminFn: func(ctx context.Context, id string) (sql.Result, error) {
+				calledAdmin = true
+				if id != "prod-1" {
+					t.Fatalf("unexpected id: %s", id)
+				}
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if err := repo.Delete(t.Context(), "prod-1", "admin-1", models.RoleAdmin); err != nil {
+			t.Fatalf("Delete() unexpected error = %v", err)
+		}
+		if !calledAdmin {
+			t.Fatal("expected DeleteProductAsAdmin to be called")
+		}
+	})
+
+	t.Run("seller deletes own product", func(t *testing.T) {
+		calledSeller := false
+		q := &fakeQuerier{
+			deleteProductAsSellerFn: func(ctx context.Context, arg sqlc.DeleteProductAsSellerParams) (sql.Result, error) {
+				calledSeller = true
+				if arg.ID != "prod-1" || arg.SellerID != "seller-1" {
+					t.Fatalf("unexpected params: %+v", arg)
+				}
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if err := repo.Delete(t.Context(), "prod-1", "seller-1", models.RoleSeller); err != nil {
+			t.Fatalf("Delete() unexpected error = %v", err)
+		}
+		if !calledSeller {
+			t.Fatal("expected DeleteProductAsSeller to be called")
+		}
+	})
+
+	t.Run("zero rows affected returns ErrProductNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			deleteProductAsSellerFn: func(ctx context.Context, arg sqlc.DeleteProductAsSellerParams) (sql.Result, error) {
+				return fakeResult{rowsAffected: 0}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if err := repo.Delete(t.Context(), "prod-1", "other-seller", models.RoleSeller); !errors.Is(err, ErrProductNotFound) {
+			t.Fatalf("Delete() error = %v, want %v", err, ErrProductNotFound)
+		}
+	})
+
+	t.Run("db error", func(t *testing.T) {
+		q := &fakeQuerier{
+			deleteProductAsAdminFn: func(ctx context.Context, id string) (sql.Result, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if err := repo.Delete(t.Context(), "prod-1", "admin-1", models.RoleAdmin); !errors.Is(err, errTestDB) {
+			t.Fatalf("Delete() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
