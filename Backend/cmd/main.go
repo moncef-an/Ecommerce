@@ -97,7 +97,8 @@ func main() {
 	}
 
 	db := database.GetDB()
-	sqlQueries := sqlc.New(database.GetSQLDB())
+	sqlDB := database.GetSQLDB()
+	sqlQueries := sqlc.New(sqlDB)
 	rdb := redis.GetRedis()
 	rateLimiter := middleware.NewRedisRateLimiter(rdb)
 
@@ -123,8 +124,8 @@ func main() {
 	orderSvc := order.NewService(orderRepo)
 	orderHandler := order.NewHandler(orderSvc)
 
-	// Cart Layer
-	cartRepo := cart.NewRepository(db)
+	// Cart Layer (sqlc)
+	cartRepo := cart.NewRepository(sqlDB, sqlQueries)
 	cartSvc := cart.NewCartService(cartRepo)
 	cartHandler := cart.NewCartHandler(cartSvc)
 
