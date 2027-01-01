@@ -170,3 +170,94 @@ func TestProductRepository_GetByID(t *testing.T) {
 		}
 	})
 }
+
+func TestProductRepository_List(t *testing.T) {
+	t.Run("all products without category filter", func(t *testing.T) {
+		q := &fakeQuerier{
+			countProductsFn: func(ctx context.Context) (int64, error) {
+				return 1, nil
+			},
+			listProductsFn: func(ctx context.Context, arg sqlc.ListProductsParams) ([]sqlc.ListProductsRow, error) {
+				if arg.Limit != 10 || arg.Offset != 0 {
+					t.Fatalf("unexpected pagination: %+v", arg)
+				}
+				return []sqlc.ListProductsRow{
+					{
+						ID:         "prod-1",
+						Name:       "Phone",
+						Price:      "799.00",
+						Stock:      4,
+						CategoryID: "cat-2",
+						SellerID:   "seller-1",
+						CID:        "cat-2",
+						CName:      "Phones",
+						UID:        "seller-1",
+						UName:      "Seller One",
+						UEmail:     "seller@example.com",
+						URole:      sqlc.UsersRoleSELLER,
+					},
+				}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		products, total, err := repo.List(t.Context(), 10, 0, "")
+		if err != nil {
+			t.Fatalf("List() unexpected error = %v", err)
+		}
+		if total != 1 || len(products) != 1 || products[0].Price != 799.0 {
+			t.Fatalf("List() unexpected result: total=%d products=%+v", total, products)
+		}
+	})
+
+	t.Run("filtered by category id", func(t *testing.T) {
+		q := &fakeQuerier{
+			countProductsByCategoryFn: func(ctx context.Context, categoryID string) (int64, error) {
+				if categoryID != "cat-1" {
+					t.Fatalf("unexpected categoryID: %s", categoryID)
+				}
+				return 1, nil
+			},
+			listProductsByCategoryFn: func(ctx context.Context, arg sqlc.ListProductsByCategoryParams) ([]sqlc.ListProductsByCategoryRow, error) {
+				return []sqlc.ListProductsByCategoryRow{
+					{
+						ID:         "prod-1",
+						Name:       "Laptop",
+						Price:      "1500.00",
+						Stock:      3,
+						CategoryID: "cat-1",
+						SellerID:   "seller-1",
+						CID:        "cat-1",
+						CName:      "Laptops",
+						UID:        "seller-1",
+						UName:      "Seller One",
+						UEmail:     "seller@example.com",
+						URole:      sqlc.UsersRoleSELLER,
+					},
+				}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		products, total, err := repo.List(t.Context(), 10, 0, "cat-1")
+		if err != nil {
+			t.Fatalf("List() unexpected error = %v", err)
+		}
+		if total != 1 || len(products) != 1 || products[0].Category.Name != "Laptops" {
+			t.Fatalf("List() unexpected result: total=%d products=%+v", total, products)
+		}
+	})
+
+	t.Run("count error", func(t *testing.T) {
+		q := &fakeQuerier{
+			countProductsFn: func(ctx context.Context) (int64, error) {
+				return 0, errTestDB
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if _, _, err := repo.List(t.Context(), 10, 0, ""); !errors.Is(err, errTestDB) {
+			t.Fatalf("List() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
