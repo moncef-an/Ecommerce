@@ -298,3 +298,47 @@ func TestCartRepository_UpdateItemQuantity(t *testing.T) {
 		}
 	})
 }
+
+func TestCartRepository_RemoveItem(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		q := &fakeQuerier{
+			removeCartItemFn: func(ctx context.Context, arg sqlc.RemoveCartItemParams) (sql.Result, error) {
+				if arg.UserID != "user-1" || arg.ID != "item-1" {
+					t.Fatalf("unexpected params: %+v", arg)
+				}
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.RemoveItem(t.Context(), "user-1", "item-1"); err != nil {
+			t.Fatalf("RemoveItem() unexpected error = %v", err)
+		}
+	})
+
+	t.Run("zero rows affected returns ErrCartItemNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			removeCartItemFn: func(ctx context.Context, arg sqlc.RemoveCartItemParams) (sql.Result, error) {
+				return fakeResult{rowsAffected: 0}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.RemoveItem(t.Context(), "user-1", "missing"); !errors.Is(err, ErrCartItemNotFound) {
+			t.Fatalf("RemoveItem() error = %v, want %v", err, ErrCartItemNotFound)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			removeCartItemFn: func(ctx context.Context, arg sqlc.RemoveCartItemParams) (sql.Result, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.RemoveItem(t.Context(), "user-1", "item-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("RemoveItem() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
