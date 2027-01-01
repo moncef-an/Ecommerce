@@ -342,3 +342,39 @@ func TestCartRepository_RemoveItem(t *testing.T) {
 		}
 	})
 }
+
+func TestCartRepository_ClearCart(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		called := false
+		q := &fakeQuerier{
+			clearCartItemsByUserIDFn: func(ctx context.Context, userID string) error {
+				called = true
+				if userID != "user-1" {
+					t.Fatalf("unexpected userID: %s", userID)
+				}
+				return nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.ClearCart(t.Context(), "user-1"); err != nil {
+			t.Fatalf("ClearCart() unexpected error = %v", err)
+		}
+		if !called {
+			t.Fatal("expected ClearCartItemsByUserID to be called")
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			clearCartItemsByUserIDFn: func(ctx context.Context, userID string) error {
+				return errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.ClearCart(t.Context(), "user-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("ClearCart() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
