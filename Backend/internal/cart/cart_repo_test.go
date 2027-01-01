@@ -254,3 +254,47 @@ func TestCartRepository_AddItem(t *testing.T) {
 		}
 	})
 }
+
+func TestCartRepository_UpdateItemQuantity(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateCartItemQuantityFn: func(ctx context.Context, arg sqlc.UpdateCartItemQuantityParams) (sql.Result, error) {
+				if arg.UserID != "user-1" || arg.ID != "item-1" || arg.Quantity != 5 {
+					t.Fatalf("unexpected params: %+v", arg)
+				}
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.UpdateItemQuantity(t.Context(), "user-1", "item-1", 5); err != nil {
+			t.Fatalf("UpdateItemQuantity() unexpected error = %v", err)
+		}
+	})
+
+	t.Run("zero rows affected returns ErrCartItemNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateCartItemQuantityFn: func(ctx context.Context, arg sqlc.UpdateCartItemQuantityParams) (sql.Result, error) {
+				return fakeResult{rowsAffected: 0}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.UpdateItemQuantity(t.Context(), "user-1", "missing", 5); !errors.Is(err, ErrCartItemNotFound) {
+			t.Fatalf("UpdateItemQuantity() error = %v, want %v", err, ErrCartItemNotFound)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateCartItemQuantityFn: func(ctx context.Context, arg sqlc.UpdateCartItemQuantityParams) (sql.Result, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.UpdateItemQuantity(t.Context(), "user-1", "item-1", 5); !errors.Is(err, errTestDB) {
+			t.Fatalf("UpdateItemQuantity() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
