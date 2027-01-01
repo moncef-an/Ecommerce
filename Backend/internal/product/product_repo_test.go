@@ -261,3 +261,59 @@ func TestProductRepository_List(t *testing.T) {
 		}
 	})
 }
+
+func TestProductRepository_Update(t *testing.T) {
+	input := &models.Product{
+		ID:          "prod-1",
+		Name:        "MacBook Pro M4",
+		Description: "Updated",
+		Price:       3199.99,
+		Stock:       8,
+		CategoryID:  "cat-1",
+		SellerID:    "seller-1",
+	}
+
+	t.Run("success", func(t *testing.T) {
+		var got sqlc.UpdateProductParams
+		q := &fakeQuerier{
+			updateProductFn: func(ctx context.Context, arg sqlc.UpdateProductParams) (sql.Result, error) {
+				got = arg
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if err := repo.Update(t.Context(), input, "seller-1"); err != nil {
+			t.Fatalf("Update() unexpected error = %v", err)
+		}
+		if got.ID != "prod-1" || got.SellerID_2 != "seller-1" || got.Price != "3199.99" {
+			t.Fatalf("Update() unexpected params: %+v", got)
+		}
+	})
+
+	t.Run("zero rows affected returns ErrProductNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateProductFn: func(ctx context.Context, arg sqlc.UpdateProductParams) (sql.Result, error) {
+				return fakeResult{rowsAffected: 0}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if err := repo.Update(t.Context(), input, "other-seller"); !errors.Is(err, ErrProductNotFound) {
+			t.Fatalf("Update() error = %v, want %v", err, ErrProductNotFound)
+		}
+	})
+
+	t.Run("db error", func(t *testing.T) {
+		q := &fakeQuerier{
+			updateProductFn: func(ctx context.Context, arg sqlc.UpdateProductParams) (sql.Result, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if err := repo.Update(t.Context(), input, "seller-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("Update() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
