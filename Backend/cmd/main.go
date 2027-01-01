@@ -96,7 +96,6 @@ func main() {
 		log.Fatalf("could not connect to redis: %v", err)
 	}
 
-	db := database.GetDB()
 	sqlDB := database.GetSQLDB()
 	sqlQueries := sqlc.New(sqlDB)
 	rdb := redis.GetRedis()
@@ -119,8 +118,8 @@ func main() {
 	productSvc := product.NewProductService(productRepo, categoryRepo, newProductCache)
 	productHandler := product.NewProductHandler(productSvc)
 
-	// Order Layer
-	orderRepo := order.NewRepository(db)
+	// Order Layer (sqlc)
+	orderRepo := order.NewRepository(sqlDB, sqlQueries)
 	orderSvc := order.NewService(orderRepo)
 	orderHandler := order.NewHandler(orderSvc)
 
