@@ -196,3 +196,68 @@ func TestOrderRepository_GetUserOrders(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderRepository_GetOrderByID(t *testing.T) {
+	t.Run("success with items", func(t *testing.T) {
+		q := &fakeQuerier{
+			getOrderByIDFn: func(ctx context.Context, id string) (sqlc.Order, error) {
+				return sqlc.Order{
+					ID:         id,
+					UserID:     "user-1",
+					Status:     "CONFIRMED",
+					TotalPrice: "99.99",
+				}, nil
+			},
+			getOrderItemsWithProductByOrderFn: func(ctx context.Context, orderID string) ([]sqlc.GetOrderItemsWithProductByOrderIDRow, error) {
+				return []sqlc.GetOrderItemsWithProductByOrderIDRow{
+					{
+						ID:        "oi-1",
+						OrderID:   orderID,
+						ProductID: "prod-1",
+						Quantity:  1,
+						Price:     "99.99",
+						PID:       "prod-1",
+						PName:     "Mouse",
+						PPrice:    "99.99",
+						PStock:    20,
+					},
+				}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		order, err := repo.GetOrderByID(t.Context(), "order-1")
+		if err != nil {
+			t.Fatalf("GetOrderByID() unexpected error = %v", err)
+		}
+		if order.ID != "order-1" || order.Status != models.OrderStatusConfirmed || len(order.Items) != 1 {
+			t.Fatalf("GetOrderByID() unexpected order: %+v", order)
+		}
+	})
+
+	t.Run("not found returns ErrOrderNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			getOrderByIDFn: func(ctx context.Context, id string) (sqlc.Order, error) {
+				return sqlc.Order{}, sql.ErrNoRows
+			},
+		}
+
+		repo := newTestRepo(q)
+		if _, err := repo.GetOrderByID(t.Context(), "missing"); !errors.Is(err, ErrOrderNotFound) {
+			t.Fatalf("GetOrderByID() error = %v, want %v", err, ErrOrderNotFound)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			getOrderByIDFn: func(ctx context.Context, id string) (sqlc.Order, error) {
+				return sqlc.Order{}, errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if _, err := repo.GetOrderByID(t.Context(), "order-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("GetOrderByID() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
