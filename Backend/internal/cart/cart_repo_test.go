@@ -159,3 +159,98 @@ func TestCartRepository_GetCartByUserID(t *testing.T) {
 		}
 	})
 }
+
+func TestCartRepository_AddItem(t *testing.T) {
+	t.Run("creates cart and inserts new item", func(t *testing.T) {
+		cartCreated := false
+		itemCreated := false
+
+		q := &fakeQuerier{
+			checkProductExistsFn: func(ctx context.Context, id string) (string, error) {
+				return id, nil
+			},
+			getCartByUserIDFn: func(ctx context.Context, userID string) (sqlc.Cart, error) {
+				return sqlc.Cart{}, sql.ErrNoRows
+			},
+			createCartFn: func(ctx context.Context, arg sqlc.CreateCartParams) error {
+				cartCreated = true
+				return nil
+			},
+			getCartItemByCartAndProductFn: func(ctx context.Context, arg sqlc.GetCartItemByCartAndProductParams) (sqlc.CartItem, error) {
+				return sqlc.CartItem{}, sql.ErrNoRows
+			},
+			createCartItemFn: func(ctx context.Context, arg sqlc.CreateCartItemParams) error {
+				itemCreated = true
+				if arg.ProductID != "prod-1" || arg.Quantity != 2 {
+					t.Fatalf("unexpected item params: %+v", arg)
+				}
+				return nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.AddItem(t.Context(), "user-1", "prod-1", 2); err != nil {
+			t.Fatalf("AddItem() unexpected error = %v", err)
+		}
+		if !cartCreated || !itemCreated {
+			t.Fatalf("expected cart and item to be created (cart=%v, item=%v)", cartCreated, itemCreated)
+		}
+	})
+
+	t.Run("increments quantity when item already exists", func(t *testing.T) {
+		incremented := false
+
+		q := &fakeQuerier{
+			checkProductExistsFn: func(ctx context.Context, id string) (string, error) {
+				return id, nil
+			},
+			getCartByUserIDFn: func(ctx context.Context, userID string) (sqlc.Cart, error) {
+				return sqlc.Cart{ID: "cart-1", UserID: userID}, nil
+			},
+			getCartItemByCartAndProductFn: func(ctx context.Context, arg sqlc.GetCartItemByCartAndProductParams) (sqlc.CartItem, error) {
+				return sqlc.CartItem{ID: "item-1", CartID: "cart-1", ProductID: "prod-1", Quantity: 1}, nil
+			},
+			incrementCartItemQuantityFn: func(ctx context.Context, arg sqlc.IncrementCartItemQuantityParams) error {
+				incremented = true
+				if arg.ID != "item-1" || arg.Quantity != 3 {
+					t.Fatalf("unexpected increment params: %+v", arg)
+				}
+				return nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.AddItem(t.Context(), "user-1", "prod-1", 3); err != nil {
+			t.Fatalf("AddItem() unexpected error = %v", err)
+		}
+		if !incremented {
+			t.Fatal("expected IncrementCartItemQuantity to be called")
+		}
+	})
+
+	t.Run("missing product returns ErrProductNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			checkProductExistsFn: func(ctx context.Context, id string) (string, error) {
+				return "", sql.ErrNoRows
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.AddItem(t.Context(), "user-1", "missing", 1); !errors.Is(err, ErrProductNotFound) {
+			t.Fatalf("AddItem() error = %v, want %v", err, ErrProductNotFound)
+		}
+	})
+
+	t.Run("db error while checking product is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			checkProductExistsFn: func(ctx context.Context, id string) (string, error) {
+				return "", errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.AddItem(t.Context(), "user-1", "prod-1", 1); !errors.Is(err, errTestDB) {
+			t.Fatalf("AddItem() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
