@@ -368,3 +368,125 @@ func TestOrderRepository_CancelOrder(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderRepository_Checkout(t *testing.T) {
+	t.Run("success creates order, items, decrements stock, and clears cart", func(t *testing.T) {
+		orderCreated := false
+		itemsCreated := 0
+		stockDecremented := 0
+		cartCleared := false
+
+		q := &fakeQuerier{
+			getCartByUserIDFn: func(ctx context.Context, userID string) (sqlc.Cart, error) {
+				return sqlc.Cart{ID: "cart-1", UserID: userID}, nil
+			},
+			getCartItemsByCartIDFn: func(ctx context.Context, cartID string) ([]sqlc.CartItem, error) {
+				return []sqlc.CartItem{
+					{ID: "ci-1", CartID: cartID, ProductID: "prod-1", Quantity: 2},
+				}, nil
+			},
+			getProductByIDForUpdateFn: func(ctx context.Context, id string) (sqlc.Product, error) {
+				return sqlc.Product{ID: id, Name: "Laptop", Price: "1000.00", Stock: 5}, nil
+			},
+			createOrderFn: func(ctx context.Context, arg sqlc.CreateOrderParams) error {
+				orderCreated = true
+				if arg.TotalPrice != "2000.00" || arg.Status != "PENDING" {
+					t.Fatalf("unexpected order params: %+v", arg)
+				}
+				return nil
+			},
+			createOrderItemFn: func(ctx context.Context, arg sqlc.CreateOrderItemParams) error {
+				itemsCreated++
+				if arg.ProductID != "prod-1" || arg.Quantity != 2 || arg.Price != "1000.00" {
+					t.Fatalf("unexpected order item params: %+v", arg)
+				}
+				return nil
+			},
+			decrementProductStockFn: func(ctx context.Context, arg sqlc.DecrementProductStockParams) (sql.Result, error) {
+				stockDecremented += int(arg.Stock)
+				return fakeResult{rowsAffected: 1}, nil
+			},
+			clearCartItemsByCartIDFn: func(ctx context.Context, cartID string) error {
+				cartCleared = true
+				return nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		order, err := repo.Checkout(t.Context(), "user-1")
+		if err != nil {
+			t.Fatalf("Checkout() unexpected error = %v", err)
+		}
+		if order.TotalPrice != 2000.0 || !orderCreated || itemsCreated != 1 || stockDecremented != 2 || !cartCleared {
+			t.Fatalf("unexpected checkout result: order=%+v created=%v items=%d stock=%d cleared=%v",
+				order, orderCreated, itemsCreated, stockDecremented, cartCleared)
+		}
+	})
+
+	t.Run("missing cart returns ErrCartIsEmpty", func(t *testing.T) {
+		q := &fakeQuerier{
+			getCartByUserIDFn: func(ctx context.Context, userID string) (sqlc.Cart, error) {
+				return sqlc.Cart{}, sql.ErrNoRows
+			},
+		}
+
+		repo := newTestRepo(q)
+		if _, err := repo.Checkout(t.Context(), "user-1"); !errors.Is(err, ErrCartIsEmpty) {
+			t.Fatalf("Checkout() error = %v, want %v", err, ErrCartIsEmpty)
+		}
+	})
+
+	t.Run("empty cart items returns ErrCartIsEmpty", func(t *testing.T) {
+		q := &fakeQuerier{
+			getCartByUserIDFn: func(ctx context.Context, userID string) (sqlc.Cart, error) {
+				return sqlc.Cart{ID: "cart-1", UserID: userID}, nil
+			},
+			getCartItemsByCartIDFn: func(ctx context.Context, cartID string) ([]sqlc.CartItem, error) {
+				return []sqlc.CartItem{}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if _, err := repo.Checkout(t.Context(), "user-1"); !errors.Is(err, ErrCartIsEmpty) {
+			t.Fatalf("Checkout() error = %v, want %v", err, ErrCartIsEmpty)
+		}
+	})
+
+	t.Run("missing product returns ErrProductNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			getCartByUserIDFn: func(ctx context.Context, userID string) (sqlc.Cart, error) {
+				return sqlc.Cart{ID: "cart-1", UserID: userID}, nil
+			},
+			getCartItemsByCartIDFn: func(ctx context.Context, cartID string) ([]sqlc.CartItem, error) {
+				return []sqlc.CartItem{{ID: "ci-1", CartID: cartID, ProductID: "missing", Quantity: 1}}, nil
+			},
+			getProductByIDForUpdateFn: func(ctx context.Context, id string) (sqlc.Product, error) {
+				return sqlc.Product{}, sql.ErrNoRows
+			},
+		}
+
+		repo := newTestRepo(q)
+		if _, err := repo.Checkout(t.Context(), "user-1"); !errors.Is(err, ErrProductNotFound) {
+			t.Fatalf("Checkout() error = %v, want %v", err, ErrProductNotFound)
+		}
+	})
+
+	t.Run("insufficient stock returns ErrInsufficientStock", func(t *testing.T) {
+		q := &fakeQuerier{
+			getCartByUserIDFn: func(ctx context.Context, userID string) (sqlc.Cart, error) {
+				return sqlc.Cart{ID: "cart-1", UserID: userID}, nil
+			},
+			getCartItemsByCartIDFn: func(ctx context.Context, cartID string) ([]sqlc.CartItem, error) {
+				return []sqlc.CartItem{{ID: "ci-1", CartID: cartID, ProductID: "prod-1", Quantity: 5}}, nil
+			},
+			getProductByIDForUpdateFn: func(ctx context.Context, id string) (sqlc.Product, error) {
+				return sqlc.Product{ID: id, Name: "Laptop", Price: "1000.00", Stock: 2}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if _, err := repo.Checkout(t.Context(), "user-1"); !errors.Is(err, ErrInsufficientStock) {
+			t.Fatalf("Checkout() error = %v, want %v", err, ErrInsufficientStock)
+		}
+	})
+}
