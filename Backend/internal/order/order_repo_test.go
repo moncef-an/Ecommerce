@@ -142,3 +142,57 @@ func TestOrderRepository_CreateOrder(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderRepository_GetUserOrders(t *testing.T) {
+	t.Run("success with items and products", func(t *testing.T) {
+		q := &fakeQuerier{
+			getUserOrdersFn: func(ctx context.Context, userID string) ([]sqlc.Order, error) {
+				return []sqlc.Order{
+					{
+						ID:         "order-1",
+						UserID:     userID,
+						Status:     "PENDING",
+						TotalPrice: "250.00",
+					},
+				}, nil
+			},
+			getOrderItemsWithProductByOrderFn: func(ctx context.Context, orderID string) ([]sqlc.GetOrderItemsWithProductByOrderIDRow, error) {
+				return []sqlc.GetOrderItemsWithProductByOrderIDRow{
+					{
+						ID:        "oi-1",
+						OrderID:   orderID,
+						ProductID: "prod-1",
+						Quantity:  2,
+						Price:     "125.00",
+						PID:       "prod-1",
+						PName:     "Keyboard",
+						PPrice:    "125.00",
+						PStock:    10,
+					},
+				}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		orders, err := repo.GetUserOrders(t.Context(), "user-1")
+		if err != nil {
+			t.Fatalf("GetUserOrders() unexpected error = %v", err)
+		}
+		if len(orders) != 1 || orders[0].TotalPrice != 250.0 || len(orders[0].Items) != 1 || orders[0].Items[0].Product.Name != "Keyboard" {
+			t.Fatalf("GetUserOrders() unexpected orders: %+v", orders)
+		}
+	})
+
+	t.Run("db error is wrapped", func(t *testing.T) {
+		q := &fakeQuerier{
+			getUserOrdersFn: func(ctx context.Context, userID string) ([]sqlc.Order, error) {
+				return nil, errTestDB
+			},
+		}
+
+		repo := newTestRepo(q)
+		if _, err := repo.GetUserOrders(t.Context(), "user-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("GetUserOrders() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
