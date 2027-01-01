@@ -78,17 +78,23 @@ WHERE id = ?;
 -- name: UpdateCartItemQuantity :execresult
 UPDATE cart_items
 SET quantity = ?
-WHERE id = ?
-  AND cart_id IN (SELECT id FROM carts WHERE user_id = ?);
+WHERE cart_items.id = ?
+  AND cart_items.cart_id IN (SELECT carts.id FROM carts WHERE carts.user_id = ?);
 
 -- name: RemoveCartItem :execresult
 DELETE FROM cart_items
-WHERE id = ?
-  AND cart_id IN (SELECT id FROM carts WHERE user_id = ?);
+WHERE cart_items.id = ?
+  AND cart_items.cart_id IN (SELECT carts.id FROM carts WHERE carts.user_id = ?);
 
 -- name: ClearCartItemsByUserID :exec
 DELETE FROM cart_items
-WHERE cart_id IN (SELECT id FROM carts WHERE user_id = ?);
+WHERE cart_items.cart_id IN (SELECT carts.id FROM carts WHERE carts.user_id = ?);
+
+-- name: CheckProductExists :one
+SELECT id
+FROM products
+WHERE id = ?
+LIMIT 1;
 
 -- name: ClearCartItemsByCartID :exec
 DELETE FROM cart_items
