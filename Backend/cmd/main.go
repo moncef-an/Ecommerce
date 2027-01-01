@@ -113,9 +113,9 @@ func main() {
 	categorySvc := categories.NewCategoryService(categoryRepo)
 	categoryHandler := categories.NewCategoryHandler(categorySvc)
 
-	// Product Layer
+	// Product Layer (sqlc)
 	newProductCache := product.NewProductCache(rdb)
-	productRepo := product.NewProductRepository(db)
+	productRepo := product.NewProductRepository(sqlQueries)
 	productSvc := product.NewProductService(productRepo, categoryRepo, newProductCache)
 	productHandler := product.NewProductHandler(productSvc)
 
