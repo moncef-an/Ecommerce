@@ -18,6 +18,8 @@ type Querier interface {
 	CreateCart(ctx context.Context, arg CreateCartParams) error
 	CreateCartItem(ctx context.Context, arg CreateCartItemParams) error
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) error
+	CreateOrder(ctx context.Context, arg CreateOrderParams) error
+	CreateOrderItem(ctx context.Context, arg CreateOrderItemParams) error
 	CreateProduct(ctx context.Context, arg CreateProductParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	DecrementProductStock(ctx context.Context, arg DecrementProductStockParams) (sql.Result, error)
@@ -31,10 +33,15 @@ type Querier interface {
 	GetCartItemsWithProductByCartID(ctx context.Context, cartID string) ([]GetCartItemsWithProductByCartIDRow, error)
 	GetCategoryByID(ctx context.Context, id string) (Category, error)
 	GetCategoryByName(ctx context.Context, name string) (Category, error)
+	GetOrderByID(ctx context.Context, id string) (Order, error)
+	GetOrderByIDAndUserID(ctx context.Context, arg GetOrderByIDAndUserIDParams) (Order, error)
+	GetOrderItemsByOrderID(ctx context.Context, orderID string) ([]OrderItem, error)
+	GetOrderItemsWithProductByOrderID(ctx context.Context, orderID string) ([]GetOrderItemsWithProductByOrderIDRow, error)
 	GetProductByID(ctx context.Context, id string) (GetProductByIDRow, error)
 	GetProductByIDForUpdate(ctx context.Context, id string) (Product, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id string) (User, error)
+	GetUserOrders(ctx context.Context, userID string) ([]Order, error)
 	IncrementCartItemQuantity(ctx context.Context, arg IncrementCartItemQuantityParams) error
 	IncrementProductStock(ctx context.Context, arg IncrementProductStockParams) error
 	ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error)
@@ -42,6 +49,7 @@ type Querier interface {
 	RemoveCartItem(ctx context.Context, arg RemoveCartItemParams) (sql.Result, error)
 	UpdateCartItemQuantity(ctx context.Context, arg UpdateCartItemQuantityParams) (sql.Result, error)
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (sql.Result, error)
+	UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) (sql.Result, error)
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (sql.Result, error)
 }
 
