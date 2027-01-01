@@ -111,3 +111,62 @@ func TestProductRepository_Create(t *testing.T) {
 		}
 	})
 }
+
+func TestProductRepository_GetByID(t *testing.T) {
+	t.Run("success with category and seller", func(t *testing.T) {
+		q := &fakeQuerier{
+			getProductByIDFn: func(ctx context.Context, id string) (sqlc.GetProductByIDRow, error) {
+				return sqlc.GetProductByIDRow{
+					ID:          id,
+					Name:        "MacBook Pro",
+					Description: sql.NullString{String: "M4 Max", Valid: true},
+					Price:       "2999.50",
+					Stock:       10,
+					CategoryID:  "cat-1",
+					SellerID:    "seller-1",
+					CID:         "cat-1",
+					CName:       "Laptops",
+					UID:         "seller-1",
+					UName:       "Seller One",
+					UEmail:      "seller@example.com",
+					URole:       sqlc.UsersRoleSELLER,
+				}, nil
+			},
+		}
+
+		repo := NewProductRepository(q)
+		got, err := repo.GetByID(t.Context(), "prod-1")
+		if err != nil {
+			t.Fatalf("GetByID() unexpected error = %v", err)
+		}
+		if got.Price != 2999.5 || got.Category.Name != "Laptops" || got.Seller.Role != models.RoleSeller {
+			t.Fatalf("GetByID() unexpected product: %+v", got)
+		}
+	})
+
+	t.Run("not found returns ErrProductNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			getProductByIDFn: func(ctx context.Context, id string) (sqlc.GetProductByIDRow, error) {
+				return sqlc.GetProductByIDRow{}, sql.ErrNoRows
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if _, err := repo.GetByID(t.Context(), "missing"); !errors.Is(err, ErrProductNotFound) {
+			t.Fatalf("GetByID() error = %v, want %v", err, ErrProductNotFound)
+		}
+	})
+
+	t.Run("db error", func(t *testing.T) {
+		q := &fakeQuerier{
+			getProductByIDFn: func(ctx context.Context, id string) (sqlc.GetProductByIDRow, error) {
+				return sqlc.GetProductByIDRow{}, errTestDB
+			},
+		}
+
+		repo := NewProductRepository(q)
+		if _, err := repo.GetByID(t.Context(), "prod-1"); !errors.Is(err, errTestDB) {
+			t.Fatalf("GetByID() error = %v, want %v", err, errTestDB)
+		}
+	})
+}
