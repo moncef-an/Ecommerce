@@ -305,3 +305,66 @@ func TestOrderRepository_UpdateOrderStatus(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderRepository_CancelOrder(t *testing.T) {
+	t.Run("success restores stock and marks cancelled", func(t *testing.T) {
+		restored := 0
+		cancelled := false
+
+		q := &fakeQuerier{
+			getOrderByIDAndUserIDFn: func(ctx context.Context, arg sqlc.GetOrderByIDAndUserIDParams) (sqlc.Order, error) {
+				return sqlc.Order{ID: arg.ID, UserID: arg.UserID, Status: "PENDING"}, nil
+			},
+			getOrderItemsByOrderIDFn: func(ctx context.Context, orderID string) ([]sqlc.OrderItem, error) {
+				return []sqlc.OrderItem{
+					{ID: "oi-1", OrderID: orderID, ProductID: "prod-1", Quantity: 2},
+					{ID: "oi-2", OrderID: orderID, ProductID: "prod-2", Quantity: 3},
+				}, nil
+			},
+			incrementProductStockFn: func(ctx context.Context, arg sqlc.IncrementProductStockParams) error {
+				restored += int(arg.Stock)
+				return nil
+			},
+			updateOrderStatusFn: func(ctx context.Context, arg sqlc.UpdateOrderStatusParams) (sql.Result, error) {
+				if arg.Status == "CANCELLED" {
+					cancelled = true
+				}
+				return fakeResult{rowsAffected: 1}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.CancelOrder(t.Context(), "order-1", "user-1"); err != nil {
+			t.Fatalf("CancelOrder() unexpected error = %v", err)
+		}
+		if restored != 5 || !cancelled {
+			t.Fatalf("expected stock restored=5 and cancelled=true, got restored=%d cancelled=%v", restored, cancelled)
+		}
+	})
+
+	t.Run("not found returns ErrOrderNotFound", func(t *testing.T) {
+		q := &fakeQuerier{
+			getOrderByIDAndUserIDFn: func(ctx context.Context, arg sqlc.GetOrderByIDAndUserIDParams) (sqlc.Order, error) {
+				return sqlc.Order{}, sql.ErrNoRows
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.CancelOrder(t.Context(), "missing", "user-1"); !errors.Is(err, ErrOrderNotFound) {
+			t.Fatalf("CancelOrder() error = %v, want %v", err, ErrOrderNotFound)
+		}
+	})
+
+	t.Run("non-pending order returns ErrOrderCannotBeCancelled", func(t *testing.T) {
+		q := &fakeQuerier{
+			getOrderByIDAndUserIDFn: func(ctx context.Context, arg sqlc.GetOrderByIDAndUserIDParams) (sqlc.Order, error) {
+				return sqlc.Order{ID: arg.ID, UserID: arg.UserID, Status: "SHIPPED"}, nil
+			},
+		}
+
+		repo := newTestRepo(q)
+		if err := repo.CancelOrder(t.Context(), "order-1", "user-1"); !errors.Is(err, ErrOrderCannotBeCancelled) {
+			t.Fatalf("CancelOrder() error = %v, want %v", err, ErrOrderCannotBeCancelled)
+		}
+	})
+}
